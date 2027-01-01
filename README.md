@@ -1,17 +1,18 @@
 # Trợ lý ôn thi (RAG)
 
-Hỏi đáp trên giáo trình PDF, câu trả lời kèm số trang. Đang phát triển.
+Hỏi đáp và luyện trắc nghiệm từ giáo trình PDF.
 
-## Cách hoạt động
-PDF → chia đoạn → embedding (multilingual-e5-small) → tìm 5 đoạn gần nhất → Gemini trả lời
+## Chức năng
+- API hỏi đáp kèm số trang (FastAPI), cache bằng Redis
+- Tạo câu trắc nghiệm theo khoảng trang (Gemini)
+- Lưu và ôn lại câu sai (PostgreSQL)
+
+## Công nghệ
+Python, multilingual-e5-small, Gemini API, FastAPI, PostgreSQL, Redis, Docker Compose
 
 ## Cách chạy
-1. `pip install pypdf sentence-transformers google-genai python-dotenv`
-2. Đặt giáo trình tên `tailieu.pdf` cạnh `main.py`
-3. Tạo file `.env`: `GEMINI_API_KEY=key_của_bạn`
-4. `python main.py`
-
-## Sắp làm
-- Tạo câu trắc nghiệm
-- Lưu câu làm sai vào PostgreSQL
-- Redis, Docker
+1. `pip install pypdf sentence-transformers google-genai python-dotenv fastapi uvicorn redis "psycopg[binary]"`
+2. Đặt `tailieu.pdf` vào thư mục, tạo `.env` chứa `GEMINI_API_KEY=...`
+3. `docker compose up -d`
+4. API: `python -m uvicorn api:app`
+5. Quiz: `python quiz.py`, ôn lại: `python review.py`
