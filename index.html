@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trợ lý ôn thi</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef2f8;--paper:#fff;--ink:#17233c;--muted:#5c6880;--blue:#2448c8;--line:#c9d3e8;--ok:#11794a;--bad:#c0362c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Be Vietnam Pro",system-ui,sans-serif}
+main{max-width:720px;margin:32px auto;padding:0 16px}
+h1{font-size:2rem;margin:0 0 16px;font-weight:800}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{background:transparent;color:var(--muted);border:0;border-radius:8px 8px 0 0}
+nav button[aria-selected=true]{background:var(--paper);color:var(--blue)}
+section{background:var(--paper);padding:24px;border-top:3px solid var(--blue)}
+input,button{font:inherit;padding:10px 14px;border-radius:8px}
+input{border:1px solid var(--line);min-width:0}
+button{border:1px solid var(--blue);background:var(--blue);color:#fff;font-weight:600;cursor:pointer}
+button:disabled{opacity:.5;cursor:wait}
+:focus-visible{outline:3px solid #f0a500;outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row .grow{flex:1 1 220px}
+input[type=number]{width:90px}
+.answer{white-space:pre-wrap;margin-top:20px}
+.q{border-top:1px dashed var(--line);margin-top:20px;padding-top:16px}
+.opt{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:none;border:0;color:var(--ink);font-weight:400;padding:6px 0;opacity:1}
+.opt b{flex:none;width:30px;height:30px;border:2px solid var(--blue);border-radius:50%;display:grid;place-items:center;font-size:.85rem;color:var(--blue)}
+.opt:disabled{cursor:default}
+.opt.ok b{background:var(--ok);border-color:var(--ok);color:#fff}
+.opt.bad b{background:var(--bad);border-color:var(--bad);color:#fff}
+.note{color:var(--muted);margin:8px 0 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Trợ lý ôn thi</h1>
+<nav>
+  <button data-tab="ask" aria-selected="true">Hỏi đáp</button>
+  <button data-tab="quiz" aria-selected="false">Trắc nghiệm</button>
+  <button data-tab="review" aria-selected="false">Ôn câu sai</button>
+</nav>
+
+<section id="ask">
+  <form class="row" id="askForm">
+    <input class="grow" id="question" placeholder="Giáo dục là gì?" aria-label="Câu hỏi" required>
+    <button>Hỏi</button>
+  </form>
+  <div class="answer" id="answer" aria-live="polite"></div>
+</section>
+
+<section id="quiz" hidden>
+  <form class="row" id="quizForm">
+    <label>Từ trang <input type="number" id="start" min="1" value="4" required></label>
+    <label>đến <input type="number" id="end" min="1" value="8" required></label>
+    <button>Tạo đề</button>
+  </form>
+  <div id="quizList" aria-live="polite"></div>
+</section>
+
+<section id="review" hidden>
+  <div id="reviewList" aria-live="polite"></div>
+</section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+
+async function api(url, options) {
+  const res = await fetch(url, options);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Lỗi server, xem cửa sổ uvicorn.");
+  return data;
+}
+
+async function run(button, box, waiting, job) {
+  button.disabled = true;
+  box.textContent = waiting;
+  try { await job(); }
+  catch (e) { box.textContent = e.message; }
+  button.disabled = false;
+}
+
+function showQuestion(box, q, number, onAnswer) {
+  const wrap = el("div", "q");
+  wrap.append(el("strong", "", `Câu ${number}. ${q.question}`));
+  const buttons = q.options.map((text, i) => {
+    const b = el("button", "opt");
+    b.type = "button";
+    b.append(el("b", "", "ABCD"[i]), el("span", "", text));
+    b.onclick = async () => {
+      buttons.forEach(x => x.disabled = true);
+      buttons[q.answer].classList.add("ok");
+      if (i !== q.answer) b.classList.add("bad");
+      wrap.append(el("p", "note", (i === q.answer ? "Đúng. " : "Sai. ") + q.explain));
+      try { await onAnswer(i === q.answer); }
+      catch (e) { wrap.append(el("p", "note", "Chưa lưu được: " + e.message)); }
+    };
+    return b;
+  });
+  wrap.append(...buttons);
+  box.append(wrap);
+}
+
+$("askForm").onsubmit = e => {
+  e.preventDefault();
+  run(e.submitter, $("answer"), "Đang tìm trong giáo trình...", async () => {
+    const data = await api("/ask?question=" + encodeURIComponent($("question").value));
+    $("answer").textContent = data.answer;
+  });
+};
+
+$("quizForm").onsubmit = e => {
+  e.preventDefault();
+  run(e.submitter, $("quizList"), "Đang ra đề...", async () => {
+    const quiz = await api(`/quiz?start=${$("start").value}&end=${$("end").value}`);
+    $("quizList").textContent = "";
+    quiz.forEach((q, i) => showQuestion($("quizList"), q, i + 1, async correct => {
+      if (!correct) await api("/wrong", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(q)});
+    }));
+  });
+};
+
+async function loadReview() {
+  const box = $("reviewList");
+  box.textContent = "Đang tải...";
+  try {
+    const rows = await api("/wrong");
+    box.textContent = rows.length ? `Có ${rows.length} câu cần ôn.` : "Chưa có câu sai. Làm một đề ở tab Trắc nghiệm nhé.";
+    rows.forEach((r, i) => showQuestion(box, r.data, i + 1, async correct => {
+      if (correct) await api("/wrong/" + r.id, {method: "DELETE"});
+    }));
+  } catch (e) { box.textContent = e.message; }
+}
+
+document.querySelectorAll("nav button").forEach(btn => btn.onclick = () => {
+  document.querySelectorAll("nav button").forEach(b => {
+    b.setAttribute("aria-selected", b === btn);
+    $(b.dataset.tab).hidden = b !== btn;
+  });
+  if (btn.dataset.tab === "review") loadReview();
+});
+</script>
+</body>
+</html>
