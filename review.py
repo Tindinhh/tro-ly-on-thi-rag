@@ -1,12 +1,9 @@
-import json
-from pathlib import Path
+from db import get_wrong, delete_wrong
 
-path = Path(__file__).parent / "wrong.json"
-wrong = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
-print(f"Có {len(wrong)} câu cần ôn")
+rows = get_wrong()
+print(f"Có {len(rows)} câu cần ôn")
 
-still_wrong = []
-for q in wrong:
+for qid, q in rows:
     print("\n" + q["question"])
     for letter, option in zip("ABCD", q["options"]):
         print(f"  {letter}. {option}")
@@ -15,9 +12,6 @@ for q in wrong:
     correct = "ABCD"[q["answer"]]
     if choice == correct:
         print("✅ Đúng!")
+        delete_wrong(qid)
     else:
         print(f"❌ Đáp án là {correct}. {q['explain']}")
-        still_wrong.append(q)
-
-path.write_text(json.dumps(still_wrong, ensure_ascii=False, indent=2), encoding="utf-8")
-print(f"\nCòn {len(still_wrong)} câu chưa thuộc")

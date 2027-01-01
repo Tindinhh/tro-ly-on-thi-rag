@@ -1,8 +1,10 @@
 import json
+import time
 from pathlib import Path
 from pypdf import PdfReader
 from dotenv import load_dotenv
 from google import genai
+from db import save_wrong
 
 BASE_DIR = Path(__file__).parent
 load_dotenv(BASE_DIR / ".env")
@@ -20,14 +22,23 @@ TÀI LIỆU:
 {text}"""
 
 client = genai.Client()
-response = client.models.generate_content(
-    model="gemini-3.5-flash-lite",
-    contents=prompt,
-    config={"response_mime_type": "application/json"},
-)
-quiz = json.loads(response.text)
+response = None
+for name in ["gemini-3.5-flash-lite", "gemini-3.8-flash"] * 3:
+    try:
+        response = client.models.generate_content(
+            model=name, contents=prompt,
+            config={"response_mime_type": "application/json"})
+        break
+    except Exception as e:
+        print(f"{name} chưa được: {e}\nThử lại sau 10 giây...")
+        time.sleep(10)
 
+if response is None:
+    raise SystemExit("Chưa gọi được Gemini, lát chạy lại nhé.")
+
+quiz = json.loads(response.text)
 wrong = []
+
 for n, q in enumerate(quiz, start=1):
     print(f"\nCâu {n}: {q['question']}")
     for letter, option in zip("ABCD", q["options"]):
@@ -46,6 +57,5 @@ for n, q in enumerate(quiz, start=1):
     print(q["explain"])
 
 print(f"\nĐiểm: {len(quiz) - len(wrong)}/{len(quiz)}")
-(BASE_DIR / "wrong.json").write_text(
-    json.dumps(wrong, ensure_ascii=False, indent=2), encoding="utf-8"
-)
+save_wrong(wrong)
+print(f"Đã lưu {len(wrong)} câu sai")
